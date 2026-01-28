@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>NEON PROTOCOL: HARD VERSION</title>
+    <style>
+        :root {
+            --c-cyan: #00f2ff; --c-green: #39ff14; --c-pink: #ff00ea;
+            --c-purple: #bc13fe; --c-red: #ff4444; --c-yellow: #ffcc00;
+            --c-gold: #ffd700; --c-white: #ffffff; --c-grey: #aaaaaa;
+            --bg-dark: #050505;
+        }
+        body { 
+            background: var(--bg-dark); color: white; font-family: 'Courier New', monospace;
+            display: flex; flex-direction: column; align-items: center; margin: 0; overflow: hidden; user-select: none;
+        }
+        
+        /* --- BACKGROUND --- */
+        body::before {
+            content: " "; position: absolute; inset: 0; 
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.1) 50%), 
+                        linear-gradient(90deg, rgba(255, 0, 0, 0.03), rgba(0, 255, 0, 0.01), rgba(0, 0, 255, 0.03));
+            z-index: 2000; background-size: 100% 3px, 3px 100%; pointer-events: none; opacity: 0.5;
+        }
+
+        /* --- UI LAYOUT --- */
+        #hud {
+            display: flex; gap: 20px; padding: 10px 20px; background: rgba(0,0,0,0.9);
+            width: 1200px; justify-content: space-between; border-bottom: 2px solid var(--c-cyan);
+            box-shadow: 0 0 15px var(--c-cyan); margin-top: 5px; z-index: 100; align-items: center;
+        }
+
+        #game-layout { display: none; gap: 10px; margin-top: 10px; padding: 5px; z-index: 50; }
+        
+        .panel { 
+            width: 220px; background: rgba(5, 5, 10, 0.95); padding: 10px; 
+            border: 1px solid #333; display: flex; flex-direction: column; gap: 8px;
+            max-height: 600px; overflow-y: auto;
+            box-shadow: 0 0 10px rgba(0,0,0,0.5);
+        }
+
+        canvas { 
+            background: #000; border: 1px solid #222; 
+            box-shadow: inset 0 0 50px #111, 0 0 20px rgba(0, 242, 255, 0.1); 
+            cursor: crosshair; 
+        }
+
+        /* --- BUTTONS --- */
+        .btn {
+            background: #000; color: var(--c-cyan); border: 1px solid var(--c-cyan);
+            padding: 10px; cursor: pointer; font-weight: bold; text-transform: uppercase; font-size: 0.75rem;
+            transition: 0.2s; text-align: left; position: relative; overflow: hidden;
+        }
+        .btn::after {
+            content: ''; position: absolute; top: 0; left: -100%; width: 100%; height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.1), transparent);
+            transition: 0.5s;
+        }
+        .btn:hover::after { left: 100%; }
+        .btn:hover:not(:disabled) { background: var(--c-cyan); color: #000; box-shadow: 0 0 15px var(--c-cyan); }
+        .btn:disabled { border-color: #333; color: #555; cursor: default; box-shadow: none; }
+        
+        .btn.tech { border-color: var(--c-gold); color: var(--c-gold); }
+        .btn.tech:hover:not(:disabled) { background: var(--c-gold); color: #000; }
+
+        /* --- MODALS (DATABASE & TUTORIAL) --- */
+        .modal-overlay {
+            display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.85);
+            z-index: 4000; justify-content: center; align-items: center; backdrop-filter: blur(5px);
+        }
+        .modal-box {
+            background: #050505; border: 2px solid var(--c-cyan); width: 800px; max-height: 80vh;
+            padding: 20px; overflow-y: auto; box-shadow: 0 0 30px var(--c-cyan); position: relative;
+        }
+        .modal-close {
+            position: absolute; top: 10px; right: 10px; color: var(--c-red); 
+            font-size: 1.5rem; cursor: pointer; border: 1px solid var(--c-red); padding: 5px 10px;
+        }
+        .db-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 20px; }
+        .db-item { border: 1px solid #333; padding: 10px; }
+        .db-title { font-weight: bold; color: var(--c-gold); margin-bottom: 5px; display: block;}
+        
+        /* --- SCREENS --- */
+        #start-screen, #game-over-screen, #pause-screen {
+            position: absolute; inset: 0; background: rgba(2,2,5,0.98);
+            display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 3000;
+        }
+        #pause-screen { display: none; z-index: 3500; background: rgba(0,0,0,0.85); backdrop-filter: blur(5px); }
+
+        .glitch-title { 
+            font-size: 4rem; color: white; text-shadow: 3px 0 var(--c-pink), -3px 0 var(--c-cyan);
+            animation: glitch 0.2s infinite; margin-bottom: 10px; font-weight: 800; letter-spacing: 5px;
+        }
+        @keyframes glitch { 0% { transform: translate(0); } 20% { transform: translate(-2px, 2px); } 100% { transform: translate(0); } }
+
+        /* --- DINERO ANIMATION --- */
+        @keyframes shake {
+            0% { transform: translateX(0); color: var(--c-red); } 
+            25% { transform: translateX(-5px); color: var(--c-red); } 
+            50% { transform: translateX(5px); color: var(--c-red); } 
+            100% { transform: translateX(0); color: var(--c-gold); }
+        }
+        .shake-hud { animation: shake 0.4s ease-in-out; }
+        
+        /* Selectores Dificultad */
+        .diff-btn { text-align: center; margin: 5px; font-size: 1rem; padding: 15px; width: 200px; display:inline-block;}
+        .diff-easy { border-color: var(--c-green); color: var(--c-green); }
+        .diff-easy:hover { background: var(--c-green); color: #000; }
+        .diff-normal { border-color: var(--c-cyan); color: var(--c-cyan); }
+        .diff-normal:hover { background: var(--c-cyan); color: #000; }
+        .diff-hard { border-color: var(--c-red); color: var(--c-red); }
+        .diff-hard:hover { background: var(--c-red); color: #000; }
+
+    </style>
+</head>
+<body>
+
+    <div id="modal-db" class="modal-overlay">
+        <div class="modal-box">
+            <div class="modal-close" onclick="closeModal('modal-db')">X</div>
+            <h2 style="color:var(--c-cyan); border-bottom:1px solid #333; padding-bottom:10px;">NEON DATABASE</h2>
+            
+            <h3 style="color:var(--c-pink)">ENEMIES</h3>
+            <div class="db-grid" id="db-enemies">
+                </div>
+
+            <h3 style="color:var(--c-gold); margin-top:30px;">TOWERS</h3>
+            <div class="db-grid" id="db-towers">
+                 </div>
+        </div>
+    </div>
+
+    <div id="modal-tutorial" class="modal-overlay">
+        <div class="modal-box" style="width: 500px;">
+            <div class="modal-close" onclick="closeModal('modal-tutorial')">X</div>
+            <h2 style="color:var(--c-green); text-align:center;">MANUAL DE PROTOCOLO</h2>
+            <div style="font-size: 0.9rem; line-height: 1.6;">
+                <p><b style="color:var(--c-cyan)">1. OBJETIVO:</b> Evita que los enemigos lleguen al borde derecho de la pantalla. Si el CORE llega a 0%, pierdes.</p>
+                <p><b style="color:var(--c-gold)">2. ECONOMÍA:</b> Necesitas dinero para defenderte.
+                   <br>- Eliminar enemigos da dinero.
+                   <br>- Construir <b>MINNERS</b> genera dinero pasivo cada pocos segundos.</p>
+                <p><b style="color:var(--c-red)">3. ESTRATEGIA:</b>
+                   <br>- <b>LASER:</b> Daño progresivo (bueno vs Tanques).
+                   <br>- <b>PULSE:</b> Empuja enemigos (Control de masas).
+                   <br>- <b>WHITE-OUT:</b> Cuidado, desactiva tus torres al contacto.</p>
+                <p><b style="color:var(--c-purple)">4. CONTROLES:</b>
+                   <br>- Click Izquierdo: Construir / Seleccionar.
+                   <br>- [P]: Pausar juego.</p>
+            </div>
+            <button class="btn" style="width:100%; margin-top:20px;" onclick="closeModal('modal-tutorial')">ENTENDIDO</button>
+        </div>
+    </div>
+
+    <div id="start-screen">
+        <h1 class="glitch-title">NEON PROTOCOL</h1>
+        <p style="color: var(--c-cyan); letter-spacing: 3px; font-weight: bold; margin-bottom: 30px;">VERSION FINAL v8.0</p>
+        
+        <div style="text-align:center;">
+            <p style="margin-bottom:10px; color:#aaa;">> SELECCIONA PROTOCOLO DE DIFICULTAD</p>
+            <button class="btn diff-easy" onclick="selectDifficulty('easy')">FÁCIL<br><span style="font-size:0.6rem">HP x0.8 | $1000</span></button>
+            <button class="btn diff-normal" onclick="selectDifficulty('normal')">NORMAL<br><span style="font-size:0.6rem">HP x1.0 | $850</span></button>
+            <button class="btn diff-hard" onclick="selectDifficulty('hard')">HARDCORE<br><span style="font-size:0.6rem">HP x1.4 | $600</span></button>
+        </div>
+        
+        <div style="margin-top: 30px;">
+            <button class="btn" onclick="openModal('modal-tutorial')" style="margin-right:10px;">? MANUAL</button>
+        </div>
+    </div>
+
+    <div id="game-over-screen" style="display:none">
+        <h1 class="glitch-title" style="color:var(--c-red);">SISTEMA CAÍDO</h1>
+        <p style="color: var(--c-cyan)">OLEADAS RESISTIDAS: <span id="final-wave">0</span></p>
+        <p style="color: var(--c-grey); font-size:0.8rem">DIFICULTAD: <span id="final-diff"></span></p>
+        <button class="btn" onclick="location.reload()" style="margin-top: 30px; padding: 15px 40px; border-color: var(--c-red); color: var(--c-red);">REINICIAR</button>
+    </div>
+
+    <div id="pause-screen">
+        <h1 class="glitch-title" style="font-size: 3rem;">PAUSA</h1>
+        <button class="btn" onclick="togglePause()" style="padding: 10px 30px; font-size: 1.2rem;">REANUDAR</button>
+    </div>
+
+    <div id="hud">
+        <div style="display: flex; gap: 20px; font-size: 1.2rem; font-weight: bold;">
+            <div>COINS: <span id="money" style="color:var(--c-gold); transition: color 0.1s;">850</span></div>
+            <div style="color: var(--c-pink)">WAVE: <span id="wave">0</span></div>
+            <div>CORE: <span id="hp" style="color:var(--c-green)">100%</span></div>
+        </div>
+        <div>
+            <button class="btn" onclick="openModal('modal-db')" style="border-color: var(--c-cyan); color: var(--c-cyan); padding: 5px 15px; margin-right: 10px;">ARCHIVE</button>
+            <button class="btn" onclick="openModal('modal-tutorial')" style="border-color: var(--c-white); color: var(--c-white); padding: 5px 15px; margin-right: 10px;">?</button>
+            <button class="btn" onclick="togglePause()" style="border-color: var(--c-white); color: var(--c-white); padding: 5px 15px;">PAUSA [P]</button>
+        </div>
+    </div>
+
+    <div id="game-layout">
+        <div class="panel">
+            <b style="color:var(--c-cyan); text-align:center; border-bottom:1px solid #333; padding-bottom:5px;">DEFENSAS</b>
+            <button class="btn" onclick="setMode('firewall')">FIREWALL ($100)</button>
+            <button class="btn" onclick="setMode('minner')" style="border-color:var(--c-gold); color:var(--c-gold)">MINNER ($150)</button>
+            <button class="btn" onclick="setMode('emp')" style="border-color:var(--c-purple); color:var(--c-purple)">EMP ($200)</button>
+            <button class="btn" onclick="setMode('railgun')" style="border-color:var(--c-green); color:var(--c-green)">RAILGUN ($250)</button>
+            <button class="btn" onclick="setMode('scanner')" style="border-color:white; color:white">SCANNER ($300)</button>
+            <button class="btn" onclick="setMode('pulse')" style="border-color:var(--c-grey); color:var(--c-grey)">PULSE ($350)</button>
+            <button class="btn" onclick="setMode('tesla')" style="border-color:var(--c-yellow); color:var(--c-yellow)">TESLA ($400)</button>
+            <button class="btn" onclick="setMode('laser')" style="border-color:var(--c-red); color:var(--c-red)">LASER ($500)</button>
+            
+            <div id="stats-panel" style="display:none; margin-top: 10px; border-top: 1px solid #333; padding-top: 10px;">
+                <b id="sel-name" style="display:block; text-align:center; margin-bottom:5px;"></b>
+                <div id="sel-stats" style="font-size:0.75rem; margin:5px 0; color:#ccc;"></div>
+                <button class="btn" id="upgrade-btn" style="width:100%" onclick="upgradeTower()">MEJORAR</button>
+                <button class="btn" style="width:100%; border-color:red; color:red; margin-top:5px;" onclick="sellTower()">VENDER</button>
+            </div>
+            <div id="info-panel" style="font-size:0.7rem; color:#666; text-align:center; margin-top:20px;">
+                > SELECCIONA TORRE <br> > COLOCA EN GRID
+            </div>
+        </div>
+
+        <canvas id="gameCanvas" width="800" height="600"></canvas>
+
+        <div class="panel">
+            <b style="color:var(--c-gold); text-align:center; border-bottom:1px solid #333; padding-bottom:5px;">GLOBAL TECH</b>
+            <button class="btn tech" id="t-minner" onclick="buyTech('minner', 1000)">MINNER: CRYPTO</button>
+            <button class="btn tech" id="t-railgun" onclick="buyTech('railgun', 1200)">RAILGUN: AP</button>
+            <button class="btn tech" id="t-tesla" onclick="buyTech('tesla', 1500)">TESLA: OVERLOAD</button>
+            <button class="btn tech" id="t-scope" onclick="buyTech('scope', 2000)">SNIPER SCOPE</button>
+            <button class="btn tech" id="t-repair" onclick="buyTech('repair', 3000)">NANO-REPAIR</button>
+            <button class="btn tech" id="t-economy" onclick="buyTech('economy', 3500)">ECONOMY -10%</button>
+            <button class="btn tech" id="t-overclock" onclick="buyTech('overclock', 4500)">OVERCLOCK</button>
+            <button class="btn tech" id="t-mk2" onclick="buyTech('mk2', 6000)">FIREWALL MKII</button>
+        </div>
+    </div>
+
+<script>
+/** --- CONFIG & AUDIO --- **/
+const AudioSys = {
+    ctx: null,
+    init: function() { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); },
+    playTone: function(f, t, d, v=0.1) {
+        if(!this.ctx) return;
+        let o = this.ctx.createOscillator(); let g = this.ctx.createGain();
+        o.type = t; o.frequency.setValueAtTime(f, this.ctx.currentTime);
+        g.gain.setValueAtTime(v, this.ctx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime+d);
+        o.connect(g); g.connect(this.ctx.destination); o.start(); o.stop(this.ctx.currentTime+d);
+    },
+    shoot: function(t) { this.playTone(t==='railgun'?150:400, t==='railgun'?'square':'triangle', 0.1); },
+    laser: function() { this.playTone(80, 'sawtooth', 0.05, 0.05); }, 
+    hit: function() { this.playTone(60, 'sawtooth', 0.1, 0.05); },
+    coin: function() { this.playTone(1200, 'sine', 0.1, 0.05); },
+    error: function() { this.playTone(50, 'sawtooth', 0.3, 0.3); this.playTone(40, 'square', 0.3, 0.3); },
+    shock: function() { this.playTone(100, 'square', 0.2, 0.1); }, // Sound for Pulse/Crash
+    gameOver: function() { this.playTone(100, 'sawtooth', 2, 0.3); }
+};
+
+const COLORS = { cyan:'#00f2ff', green:'#39ff14', pink:'#ff00ea', purple:'#bc13fe', red:'#ff4444', yellow:'#ffcc00', gold:'#ffd700', white:'#ffffff', grey:'#aaaaaa' };
+
+const TOWERS = {
+    firewall: { cost: 100, range: 160, dmg: 20, rate: 30, color: COLORS.cyan, name: "FIREWALL", desc: "Defensa básica. Disparo rápido, bajo daño." },
+    railgun:  { cost: 250, range: 500, dmg: 150, rate: 100, color: COLORS.green, name: "RAILGUN", desc: "Francotirador. Rango extremo, disparo muy lento." },
+    emp:      { cost: 200, range: 140, dmg: 0, rate: 0, color: COLORS.purple, name: "EMP", desc: "Utilidad. Ralentiza enemigos un 50%." },
+    tesla:    { cost: 400, range: 130, dmg: 0.6, rate: 0, color: COLORS.yellow, name: "TESLA", desc: "Área. Daño constante a TODOS los enemigos en rango." },
+    laser:    { cost: 500, range: 220, dmg: 2.0, rate: 0, color: COLORS.red, name: "LASER", desc: "DPS Puro. Aumenta daño cuanto más tiempo dispara al mismo objetivo." }, 
+    minner:   { cost: 150, range: 0, dmg: 0, rate: 180, color: COLORS.gold, name: "MINNER", desc: "Economía. Genera dinero periódicamente." },
+    scanner:  { cost: 300, range: 180, dmg: 0, rate: 0, color: COLORS.white, name: "SCANNER", desc: "Apoyo. Marca enemigos para que reciban más daño." },
+    pulse:    { cost: 350, range: 150, dmg: 0, rate: 120, color: COLORS.grey, name: "PULSE", desc: "CONTROL. No hace daño, pero EMPUJA a los enemigos." }
+};
+
+/* --- ESTADO DEL JUEGO --- */
+let money = 850, wave = 0, coreHP = 100, buildMode = null, selectedTower = null;
+let enemies = [], towers = [], projectiles = [], floatingTexts = [], techs = {}, gameOver = false, isPaused = false;
+let mouseX = 0, mouseY = 0;
+let difficultySettings = { hpMod: 1.0, speedMod: 1.0, name: "NORMAL" };
+
+const canvas = document.getElementById('gameCanvas'); const ctx = canvas.getContext('2d');
+
+/* --- CLASES --- */
+class FloatingText {
+    constructor(x, y, text, color) {
+        this.x = x; this.y = y; this.text = text; this.color = color; this.life = 60; this.vy = 1;
+    }
+    update() { this.y -= this.vy; this.life--; }
+    draw(ctx) {
+        ctx.fillStyle = this.color; ctx.globalAlpha = this.life / 60;
+        ctx.font = "bold 14px Courier New"; ctx.fillText(this.text, this.x, this.y);
+        ctx.globalAlpha = 1;
+    }
+}
+
+class Enemy {
+    constructor(w, type) {
+        this.type = type || 'normal'; 
+        this.y = Math.random() * (600 - 60) + 30; 
+        this.x = -30;
+        
+        let baseHp = 35 * (1 + w * 0.15) * Math.pow(1.05, w); 
+        this.hp = baseHp * difficultySettings.hpMod;
+        
+        this.speed = (1.2 + (w * 0.02)) * difficultySettings.speedMod;
+        
+        this.color = COLORS.white; this.size = 12; this.slowFactor = 1; this.debuffed = false;
+        this.angle = 0; this.spinSpeed = 0.05;
+
+        if(type==='tank'){
+            this.hp*=6; this.speed*=0.6; this.color=COLORS.pink; this.size=20; this.spinSpeed = 0.02;
+        } else if(type==='virus'){
+            this.hp*=0.4; this.speed*=1.6; this.color=COLORS.purple; this.size=10; this.spinSpeed = 0.2;
+        } else if(type==='queen'){
+            this.hp*=20; this.speed*=0.3; this.color=COLORS.red; this.size=28; this.spinSpeed = 0.01;
+        } else if(type==='whiteout'){
+            // MODIFICACION: VIDA WHITE-OUT EN OLEADAS ALTAS
+            let hpMult = (w > 10) ? 8.0 : 0.5; // Si la oleada es > 10, tienen muchisima vida. Si es baja, tienen poca.
+            this.hp *= hpMult; 
+            
+            this.speed*=2.5; this.color=COLORS.white; this.size=10; this.spinSpeed = 0.5;
+        }
+        this.maxHp = this.hp;
+    }
+    update() {
+        this.x += this.speed * this.slowFactor; this.slowFactor = 1;
+        this.angle += this.spinSpeed;
+        if(this.x > 800){ coreHP-=(this.type==='tank'||this.type==='queen'?20:5); this.hp=0; if(coreHP<=0)endGame(); }
+    }
+    draw(ctx) {
+        ctx.save(); ctx.translate(this.x, this.y); ctx.rotate(this.angle);
+        ctx.strokeStyle = this.debuffed ? COLORS.cyan : this.color; ctx.lineWidth = 2;
+        ctx.shadowBlur = 5; ctx.shadowColor = this.color;
+
+        if (this.type === 'virus' || this.type === 'whiteout') {
+            ctx.beginPath(); ctx.moveTo(0, -this.size); ctx.lineTo(this.size, 0); ctx.lineTo(0, this.size); ctx.lineTo(-this.size, 0); ctx.closePath(); ctx.stroke();
+            if(this.type === 'whiteout') { ctx.fillStyle='white'; ctx.fill(); }
+        } else if (this.type === 'tank') {
+            ctx.strokeRect(-this.size/2, -this.size/2, this.size, this.size);
+            ctx.strokeRect(-this.size/4, -this.size/4, this.size/2, this.size/2); 
+        } else { ctx.strokeRect(-this.size/2, -this.size/2, this.size, this.size); }
+        
+        ctx.restore(); ctx.shadowBlur = 0;
+        ctx.fillStyle = 'red'; ctx.fillRect(this.x-10, this.y-25, 20, 3);
+        ctx.fillStyle = '#39ff14'; ctx.fillRect(this.x-10, this.y-25, 20*(Math.max(0,this.hp)/this.maxHp), 3);
+    }
+}
+
+class Tower {
+    constructor(x, y, type) {
+        this.x = x; this.y = y; this.type = type; this.level = 1; this.stats = {...TOWERS[type]}; this.timer = 0;
+        this.laserTarget = null; this.laserCharge = 0;
+        this.disabled = false; // WHITE-OUT EFFECT
+        this.pulseAnim = 0;
+    }
+    update() {
+        if(this.disabled) return; // Si esta desactivada por White-Out, no hace nada
+
+        this.timer++; 
+        let rangeMod = techs.scope ? 1.2 : 1.0;
+        let finalRange = this.stats.range * rangeMod;
+        
+        if(this.laserTarget && (this.laserTarget.hp <= 0 || !enemies.includes(this.laserTarget) || Math.hypot(this.laserTarget.x-(this.x+20), this.laserTarget.y-(this.y+20)) > finalRange)) {
+            this.laserTarget = null; this.laserCharge = 0;
+        }
+
+        let tgs = enemies.filter(e => Math.hypot(e.x-(this.x+20), e.y-(this.y+20)) < finalRange);
+        let rMod = techs.overclock ? 0.9 : 1.0;
+
+        if(this.type === 'minner'){
+            if(this.timer >= this.stats.rate*rMod){
+                let gain = Math.floor((techs.minner?65:45)*(1+(this.level-1)*0.5));
+                money+=gain; this.timer=0; AudioSys.coin();
+                floatingTexts.push(new FloatingText(this.x + 10, this.y, "+$"+gain, COLORS.gold));
+            }
+        } 
+        else if(this.type === 'laser') {
+            if (!this.laserTarget && tgs.length > 0) this.laserTarget = tgs[0];
+            if (this.laserTarget) {
+                this.laserCharge = Math.min(this.laserCharge + 0.05, 3.0);
+                let finalDmg = this.stats.dmg * this.laserCharge * (this.laserTarget.debuffed ? 1.5 : 1);
+                this.laserTarget.hp -= finalDmg;
+                if(this.timer % 15 === 0) AudioSys.laser();
+            }
+        }
+        else if(this.type==='pulse'){
+            // LÓGICA DE EMPUJE (KNOCKBACK) - SIN DAÑO
+            if(this.timer >= this.stats.rate*rMod && tgs.length > 0){
+                tgs.forEach(e => {
+                    e.x = Math.max(-40, e.x - 40); // Empuja hacia atras 40px, sin salir de pantalla
+                });
+                this.timer=0; this.pulseAnim = 20; AudioSys.shock();
+            }
+            if(this.pulseAnim > 0) this.pulseAnim--;
+        }
+        else if(this.type==='emp'){ tgs.forEach(e => e.slowFactor = 0.5); }
+        else if(this.type==='tesla'){ tgs.forEach(e => e.hp -= this.stats.dmg*(e.debuffed?1.5:1)); }
+        else if(this.type==='scanner'){ tgs.forEach(e => e.debuffed = true); }
+        else if(this.timer >= this.stats.rate*rMod && tgs.length > 0){
+            projectiles.push({x:this.x+20, y:this.y+20, target:tgs[0], dmg:this.stats.dmg, color:this.stats.color});
+            this.timer=0; AudioSys.shoot(this.type);
+        }
+    }
+    draw(ctx) {
+        ctx.shadowBlur = 10; ctx.shadowColor = this.stats.color;
+        ctx.strokeStyle = this.disabled ? '#333' : this.stats.color; ctx.lineWidth = 2; // Dark if disabled
+        ctx.strokeRect(this.x+2, this.y+2, 36, 36); 
+        
+        ctx.beginPath();
+        if(this.disabled) {
+            // DIBUJAR X DE WHITE-OUT
+            let blink = Math.floor(Date.now() / 100) % 2 === 0 ? 'white' : 'black';
+            ctx.strokeStyle = blink; ctx.lineWidth = 4;
+            ctx.moveTo(this.x+5, this.y+5); ctx.lineTo(this.x+35, this.y+35);
+            ctx.moveTo(this.x+35, this.y+5); ctx.lineTo(this.x+5, this.y+35);
+            ctx.stroke();
+        } else {
+            // DIBUJOS NORMALES
+            if(this.type === 'railgun') { ctx.moveTo(this.x+5, this.y+30); ctx.lineTo(this.x+35, this.y+10); } 
+            else if (this.type === 'laser') { ctx.arc(this.x+20, this.y+20, 5, 0, Math.PI*2); ctx.moveTo(this.x+20, this.y+15); ctx.lineTo(this.x+20, this.y+5); } 
+            else if (this.type === 'tesla') { ctx.moveTo(this.x+20, this.y+5); ctx.lineTo(this.x+15, this.y+20); ctx.lineTo(this.x+25, this.y+20); ctx.lineTo(this.x+20, this.y+35); } 
+            else if (this.type === 'minner') { ctx.font = "bold 16px Courier New"; ctx.fillStyle = this.stats.color; ctx.fillText("$", this.x+15, this.y+25); } 
+            else if (this.type === 'pulse') { 
+                ctx.arc(this.x+20, this.y+20, 8, 0, Math.PI*2); 
+                // Animación de onda expansiva visual
+                if(this.pulseAnim > 0) {
+                    ctx.beginPath();
+                    ctx.arc(this.x+20, this.y+20, (20-this.pulseAnim)*5, 0, Math.PI*2);
+                    ctx.strokeStyle = `rgba(255,255,255,${this.pulseAnim/20})`;
+                    ctx.stroke();
+                }
+            } 
+            else if (this.type === 'scanner') { ctx.moveTo(this.x+20, this.y+20); ctx.lineTo(this.x+32, this.y+8); ctx.arc(this.x+20, this.y+20, 10, 0, Math.PI*1.5); } 
+            else { ctx.rect(this.x+15, this.y+15, 10, 10); }
+            ctx.stroke();
+
+            ctx.fillStyle = this.stats.color; ctx.font = "10px Courier New"; ctx.fillText(this.level, this.x+28, this.y+35);
+            
+            // DIBUJAR RAYO LÁSER
+            if (this.type === 'laser' && this.laserTarget && this.laserTarget.hp > 0) {
+                ctx.shadowBlur = 15; ctx.shadowColor = this.stats.color;
+                ctx.lineWidth = 1 + this.laserCharge * 2;
+                ctx.strokeStyle = this.stats.color;
+                ctx.beginPath(); ctx.moveTo(this.x+20, this.y+20); ctx.lineTo(this.laserTarget.x, this.laserTarget.y); ctx.stroke();
+            }
+        }
+        
+        ctx.shadowBlur = 0; ctx.lineWidth = 2;
+
+        if(selectedTower===this && !this.disabled){ 
+            let rangeMod = techs.scope ? 1.2 : 1.0;
+            ctx.beginPath(); ctx.arc(this.x+20, this.y+20, this.stats.range * rangeMod, 0, Math.PI*2); 
+            ctx.strokeStyle = "rgba(255,255,255,0.3)"; ctx.setLineDash([5,5]); ctx.stroke(); ctx.setLineDash([]);
+        }
+    }
+}
+
+/** --- ENGINE --- **/
+function selectDifficulty(mode) {
+    if(mode === 'easy') { difficultySettings = { hpMod: 0.8, speedMod: 0.85, name: "FÁCIL" }; money = 1000; }
+    if(mode === 'normal') { difficultySettings = { hpMod: 1.0, speedMod: 1.0, name: "NORMAL" }; money = 850; }
+    if(mode === 'hard') { difficultySettings = { hpMod: 1.4, speedMod: 1.15, name: "HARDCORE" }; money = 600; }
+    AudioSys.init(); startGame();
+}
+
+function startGame() { 
+    document.getElementById('start-screen').style.display='none'; 
+    document.getElementById('game-layout').style.display='flex'; 
+    requestAnimationFrame(loop); nextWave(); 
+    fillDatabase();
+}
+
+function nextWave() { 
+    if(gameOver) return; wave++; 
+    
+    // REPARAR TORRES DESACTIVADAS AL INICIO DE OLEADA
+    towers.forEach(t => t.disabled = false);
+
+    let c = 5+wave; 
+    let baseRate = difficultySettings.name === 'HARDCORE' ? 600 : 800;
+    
+    // MODIFICACION: OLEADAS MAS RAPIDAS
+    // Reducimos el tiempo entre enemigos segun avanza la oleada. 
+    // Minimo 200ms para que no sea imposible/instantáneo.
+    let spawnRate = Math.max(200, baseRate - (wave * 20));
+    
+    for(let i=0; i<c; i++) {
+        setTimeout(()=>{
+            let t = 'normal';
+            
+            // MODIFICACION: FRECUENCIA WHITEOUT
+            // Probabilidad base de que salga un Whiteout
+            let whiteoutChance = 0.9; // 10% base
+            
+            if (wave > 10) whiteoutChance = 0.6; // 40% chance si oleada > 10
+            if (wave > 20) whiteoutChance = 0.3; // 70% chance si oleada > 20
+
+            if(wave%5===0) t='tank';
+            else if(wave%8===0) t='virus';
+            else if(wave >= 3 && Math.random() > whiteoutChance) t='whiteout'; 
+            
+            enemies.push(new Enemy(wave, t));
+        }, i*spawnRate);
+    }
+    setTimeout(nextWave, 15000+(c*spawnRate)); 
+}
+
+function endGame() { 
+    gameOver=true; AudioSys.gameOver(); 
+    document.getElementById('game-over-screen').style.display='flex'; 
+    document.getElementById('final-wave').innerText=wave; 
+    document.getElementById('final-diff').innerText=difficultySettings.name;
+}
+
+function loop() {
+    if(gameOver || isPaused) { requestAnimationFrame(loop); return; }
+    ctx.clearRect(0,0,800,600);
+    
+    // GRID
+    ctx.strokeStyle = 'rgba(0, 242, 255, 0.05)'; ctx.lineWidth = 1;
+    for(let i=0; i<=800; i+=40) { ctx.beginPath(); ctx.moveTo(i,0); ctx.lineTo(i,600); ctx.stroke(); }
+    for(let i=0; i<=600; i+=40) { ctx.beginPath(); ctx.moveTo(0,i); ctx.lineTo(800,i); ctx.stroke(); }
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)'; ctx.beginPath(); ctx.moveTo(0, 300); ctx.lineTo(800, 300); ctx.stroke();
+
+    // GHOST BUILDING
+    if(buildMode) {
+        let gx = Math.floor(mouseX/40)*40; let gy = Math.floor(mouseY/40)*40;
+        let cost = TOWERS[buildMode].cost; if(techs.economy) cost = Math.floor(cost * 0.9);
+        let canAfford = money >= cost;
+        let isOccupied = towers.some(t => t.x === gx && t.y === gy);
+
+        ctx.fillStyle = (canAfford && !isOccupied) ? "rgba(0, 242, 255, 0.2)" : "rgba(255, 0, 0, 0.2)";
+        ctx.fillRect(gx, gy, 40, 40);
+        ctx.strokeStyle = (canAfford && !isOccupied) ? COLORS.cyan : COLORS.red;
+        ctx.strokeRect(gx, gy, 40, 40);
+        
+        ctx.beginPath(); 
+        ctx.arc(gx+20, gy+20, TOWERS[buildMode].range * (techs.scope?1.2:1), 0, Math.PI*2);
+        ctx.strokeStyle = (canAfford && !isOccupied) ? "rgba(0, 242, 255, 0.3)" : "rgba(255, 0, 0, 0.3)";
+        ctx.setLineDash([5,5]); ctx.stroke(); ctx.setLineDash([]);
+    }
+
+    if(techs.repair && coreHP<100 && Math.random()>0.98) coreHP++;
+    
+    towers.forEach(t => { t.update(); t.draw(ctx); });
+    floatingTexts.forEach((ft, i) => { ft.update(); ft.draw(ctx); if(ft.life <= 0) floatingTexts.splice(i, 1); });
+    
+    enemies.forEach((e,i) => { 
+        e.update(); e.draw(ctx); 
+        
+        // COLLISION LOGIC FOR WHITE-OUT
+        if(e.type === 'whiteout' && e.hp > 0) {
+            let hitTower = towers.find(t => !t.disabled && Math.hypot(t.x+20 - e.x, t.y+20 - e.y) < 25);
+            if(hitTower) {
+                hitTower.disabled = true; // Desactivar Torre
+                e.hp = 0; // Matar Whiteout
+                AudioSys.shock();
+                floatingTexts.push(new FloatingText(hitTower.x, hitTower.y, "DISABLED!", COLORS.red));
+            }
+        }
+
+        if(e.hp<=0){ 
+            if(e.type !== 'whiteout') money+=Math.floor(25/difficultySettings.hpMod); // Whiteout no da dinero al explotar
+            enemies.splice(i,1); 
+        } 
+    });
+    
+    projectiles.forEach((p,i) => {
+        if(!p.target) { projectiles.splice(i,1); return; }
+        let dx=p.target.x-p.x, dy=p.target.y-p.y, d=Math.hypot(dx,dy);
+        if(d<10){ p.target.hp-=p.dmg; projectiles.splice(i,1); }
+        else { p.x+=dx/d*10; p.y+=dy/d*10; ctx.fillStyle=p.color; ctx.fillRect(p.x,p.y,4,4); }
+    });
+    updateHUD(); requestAnimationFrame(loop);
+}
+
+function triggerError() {
+    AudioSys.error();
+    let m = document.getElementById('money');
+    m.classList.remove('shake-hud');
+    void m.offsetWidth;
+    m.classList.add('shake-hud');
+}
+
+function updateHUD() { document.getElementById('money').innerText=Math.floor(money); document.getElementById('wave').innerText=wave; document.getElementById('hp').innerText=Math.floor(coreHP)+"%"; }
+function setMode(m) { buildMode=m; selectedTower=null; document.getElementById('stats-panel').style.display='none'; document.getElementById('info-panel').style.display='block';}
+
+function buyTech(id, c) { 
+    if(money>=c && !techs[id]){ 
+        money-=c; techs[id]=true; document.getElementById('t-'+id).disabled=true; 
+    } else { triggerError(); }
+}
+
+/* --- DATABASE LOGIC --- */
+function openModal(id) { document.getElementById(id).style.display = 'flex'; isPaused = true; }
+function closeModal(id) { document.getElementById(id).style.display = 'none'; isPaused = false; }
+function fillDatabase() {
+    let dbt = document.getElementById('db-towers');
+    let dbe = document.getElementById('db-enemies');
+    
+    dbt.innerHTML = ''; dbe.innerHTML = '';
+
+    for (const [key, t] of Object.entries(TOWERS)) {
+        dbt.innerHTML += `<div class="db-item"><span class="db-title" style="color:${t.color}">${t.name}</span><small>${t.desc}</small><br><span style="color:#666; font-size:0.7rem">COST: $${t.cost} | RNG: ${t.range}</span></div>`;
+    }
+
+    const enemiesInfo = [
+        {name: "NORMAL", color: COLORS.white, desc: "Equilibrado. Velocidad y vida media."},
+        {name: "TANK", color: COLORS.pink, desc: "Lento pero muy resistente (HP x6)."},
+        {name: "VIRUS", color: COLORS.purple, desc: "Muy rápido, poca vida. Peligroso en grupo."},
+        {name: "QUEEN", color: COLORS.red, desc: "BOSS. Gigante, HP masiva, muy lento."},
+        {name: "WHITE-OUT", color: COLORS.white, desc: "PELIGRO. Muy veloz. Destruye defensas al contacto."}
+    ];
+
+    enemiesInfo.forEach(e => {
+        dbe.innerHTML += `<div class="db-item"><span class="db-title" style="color:${e.color}">${e.name}</span><small>${e.desc}</small></div>`;
+    });
+}
+
+canvas.addEventListener('mousemove', e => {
+    let r=canvas.getBoundingClientRect();
+    mouseX = e.clientX - r.left; mouseY = e.clientY - r.top;
+});
+
+canvas.addEventListener('mousedown', e => {
+    let r=canvas.getBoundingClientRect(), x=Math.floor((e.clientX-r.left)/40)*40, y=Math.floor((e.clientY-r.top)/40)*40;
+    let clicked = towers.find(t=>t.x===x && t.y===y);
+    if(clicked){ selectedTower=clicked; showStats(); buildMode=null; }
+    else if(buildMode){
+        let cost = TOWERS[buildMode].cost;
+        if(techs.economy) cost = Math.floor(cost * 0.9);
+
+        if (money >= cost && !clicked){ 
+            money-=cost; towers.push(new Tower(x,y,buildMode)); 
+        } else {
+            triggerError();
+        }
+    }
+});
+
+function showStats() {
+    let t=selectedTower; document.getElementById('stats-panel').style.display='block'; document.getElementById('info-panel').style.display='none';
+    document.getElementById('sel-name').innerText=t.type.toUpperCase()+" LVL "+t.level;
+    document.getElementById('sel-name').style.color = t.stats.color;
+    let isLaser = t.type === 'laser';
+    let isPulse = t.type === 'pulse';
+    let statText = "";
+
+    if(isPulse) statText = `DMG: 0 <br> EFFECT: KNOCKBACK`;
+    else if(isLaser) statText = `DMG: ${t.stats.dmg}/tick <br> (Charge up to 3x)`;
+    else statText = `DMG: ${t.stats.dmg.toFixed(1)} <br> RANGE: ${t.stats.range}`;
+    
+    document.getElementById('sel-stats').innerHTML=statText;
+    
+    if(t.disabled) document.getElementById('upgrade-btn').innerText="DESACTIVADA";
+    else document.getElementById('upgrade-btn').innerText=`MEJORAR ($${Math.floor(t.stats.cost*1.5*t.level)})`;
+}
+function upgradeTower() {
+    let t=selectedTower;
+    if(t.disabled) return; // No se puede mejorar si está desactivada
+    let c=Math.floor(t.stats.cost*1.5*t.level);
+    if(money>=c){ money-=c; t.level++; t.stats.dmg*=1.3; t.stats.range*=1.1; if(t.stats.rate>10)t.stats.rate*=0.9; showStats(); } else { triggerError(); }
+}
+function sellTower() { money+=TOWERS[selectedTower.type].cost/2; towers=towers.filter(t=>t!==selectedTower); selectedTower=null; document.getElementById('stats-panel').style.display='none'; document.getElementById('info-panel').style.display='block'; }
+function togglePause() { isPaused=!isPaused; document.getElementById('pause-screen').style.display=isPaused?'flex':'none'; }
+window.addEventListener('keydown', e => { if(e.key.toLowerCase()==='p') togglePause(); });
+</script>
+</body>
+</html>
